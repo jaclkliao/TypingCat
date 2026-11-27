@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/resources/typingcat.svg">
+  <title>TypingCat 控制面板</title>
+</head>
+<body>
+  <main class="panel">
+    <header class="panel-head">
+      <img src="/resources/typingcat.svg" width="44" height="44" alt="">
+      <div>
+        <p class="brand">TypingCat</p>
+        <h1>控制面板</h1>
+      </div>
+      <p id="panel-status" role="status">正在读取设置</p>
+    </header>
+
+    <fieldset id="panel-settings" class="settings" aria-label="桌宠设置" disabled>
+      <section class="settings-group" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">外观与键盘</h2>
+        <div class="field">
+          <label for="skin-select">猫咪皮肤</label>
+          <select id="skin-select"></select>
+        </div>
+        <div class="field">
+          <div class="field-label">
+            <label for="scale-control">桌宠大小</label>
+            <output id="scale-output" for="scale-control">100%</output>
+          </div>
+          <input id="scale-control" type="range" min="20" max="150" value="100">
+        </div>
+        <div class="field-pair">
+          <div class="field">
+            <label for="keyboard-layout">键盘布局</label>
+            <select id="keyboard-layout"><option value="65">65% 紧凑</option><option value="108">108 全尺寸</option></select>
+          </div>
+          <div class="field">
+            <label for="keyboard-view">键盘视角</label>
+            <select id="keyboard-view"><option value="cat">面向猫咪</option><option value="viewer">面向观众</option></select>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-group" aria-labelledby="desktop-title">
+        <h2 id="desktop-title">桌面表现</h2>
+        <div class="switches">
+          <label class="switch-row"><span>按键气泡<small id="bubble-privacy" class="switch-note" hidden>隐私暂停</small></span><input id="bubble-toggle" type="checkbox" role="switch"></label>
+          <label class="switch-row"><span>猫叫声</span><input id="meow-toggle" type="checkbox" role="switch"></label>
+          <label class="switch-row"><span>呼噜声</span><input id="purr-toggle" type="checkbox" role="switch"></label>
+          <label class="switch-row"><span>按键音</span><input id="key-sound-toggle" type="checkbox" role="switch"></label>
+          <label class="switch-row"><span>始终置顶</span><input id="top-toggle" type="checkbox" role="switch"></label>
+          <label class="switch-row"><span>开机自启</span><input id="autostart-toggle" type="checkbox" role="switch"></label>
+        </div>
+      </section>
+
+    </fieldset>
+  </main>
+  <script type="module" src="/src/control.ts"></script>
+</body>
+</html>
