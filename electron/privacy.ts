@@ -22,7 +22,10 @@ function notify(): void {
 export function startPrivacy(onChange: (active: boolean) => void): void {
   changed = onChange;
   if (process.platform === 'win32') {
-    const script = join(app.getAppPath(), 'resources', 'privacy.ps1');
+    // PowerShell needs a real file outside the packaged ASAR archive.
+    const script = app.isPackaged
+      ? join(process.resourcesPath, 'privacy.ps1')
+      : join(app.getAppPath(), 'resources', 'privacy.ps1');
     probe = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { windowsHide: true });
     let pending = '';
     probe.stdout.on('data', (chunk: Buffer) => {

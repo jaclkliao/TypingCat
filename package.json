@@ -35,9 +35,14 @@
     "appId": "dev.TypingCat",
     "productName": "TypingCat",
     "publish": { "provider": "github", "owner": "jaclkliao", "repo": "TypingCat" },
-    "files": ["dist/**", "dist-electron/**", "resources/**", "package.json", "LICENSE-UPSTREAM.txt"],
+    "files": ["dist/**", "dist-electron/**", "resources/**", "!resources/privacy.ps1", "package.json", "LICENSE-UPSTREAM.txt"],
     "asarUnpack": ["node_modules/uiohook-napi/**"],
-    "win": {"target": ["nsis"], "icon": "resources/typingcat.ico", "artifactName": "TypingCat-${version}-${arch}.${ext}"},
+    "win": {
+      "target": ["nsis"],
+      "icon": "resources/typingcat.ico",
+      "artifactName": "TypingCat-${version}-${arch}.${ext}",
+      "extraResources": [{"from": "resources/privacy.ps1", "to": "privacy.ps1"}]
+    },
     "mac": {"target": ["dmg"], "icon": "resources/typingcat.png"},
     "linux": {"target": ["AppImage", "deb"], "icon": "resources/typingcat.png"}
   }
