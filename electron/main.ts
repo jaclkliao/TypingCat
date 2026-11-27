@@ -1,12 +1,9 @@
 import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, shell } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import updaterPackage from 'electron-updater';
 import { getCats, getSettings, initStore, updateSettings } from './store.js';
 import { startInput, stopInput, isAltDown } from './input.js';
 import { privacyActive, startPrivacy, stopPrivacy } from './privacy.js';
-import { obsInput, obsPrivacy, obsState, startObs, stopObs } from './obs.js';
-import { runMcpStdio, startMcpHttp, stopMcpHttp } from './mcp.js';
 import { emitCursor, registerCursorIpc } from './cursor.js';
 import type { Settings, InputEvent } from './types.js';
 
@@ -20,8 +17,10 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const here = fileURLToPath(new URL('.', import.meta.url));
 const iconPath = join(app.getAppPath(), 'resources', 'typingcat.png');
 const autostartSupported = process.platform === 'win32' || process.platform === 'darwin';
-const { autoUpdater } = updaterPackage;
+let obs: typeof import('./obs.js') | undefined;
+let mcp: typeof import('./mcp.js') | undefined;
 let win: BrowserWindow | null = null;
+let petVisible = false;
 let controlWin: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let topGuard: NodeJS.Timeout | null = null;
@@ -61,17 +60,19 @@ function handleDrag(event: InputEvent): void {
 }
 function broadcastInput(event: InputEvent): void {
   if (getSettings().paused) return;
-  handleDrag(event);
-  if (event.kind === 'mouseMove') emitCursor(win, event.x, event.y);
-  broadcast('input-event', event);
-  obsInput(event);
+  if (petVisible && win && !win.isDestroyed()) {
+    handleDrag(event);
+    if (event.kind === 'mouseMove') emitCursor(win, event.x, event.y);
+    win.webContents.send('input-event', event);
+  }
+  obs?.obsInput(event);
 }
 function updatePrivacy(): void {
   const active = privacyActive();
   if (active === privateLast) return;
   privateLast = active;
   broadcast('privacy', active);
-  obsPrivacy(active);
+  obs?.obsPrivacy(active);
 }
 function updateHitTest(): void {
   if (!win) return;
@@ -111,6 +112,8 @@ function createWindow(): void {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
+  win.on('show', () => { petVisible = true; });
+  win.on('hide', () => { petVisible = false; dragging = false; });
   const devUrl = process.env.DESKTOP_PETS_DEV_URL;
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(app.getAppPath(), 'dist', 'index.html'));
@@ -122,7 +125,7 @@ function createWindow(): void {
     const old = getSettings();
     if (old.x !== x || old.y !== y) updateSettings({ x, y });
   });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { petVisible = false; win = null; });
 }
 function change(key: keyof Settings, value: unknown): void {
   const previous = getSettings();
@@ -142,9 +145,9 @@ function change(key: keyof Settings, value: unknown): void {
     else win?.setAlwaysOnTop(false);
   }
   if (key === 'clickThroughLocked') updateHitTest();
-  if (key === 'obsEnabled') void (next.obsEnabled ? startObs() : stopObs());
-  if (key === 'mcpEnabled') void (next.mcpEnabled ? startMcpHttp() : stopMcpHttp());
-  if (key === 'privacyPasswordGuard') updatePrivacy();
+  if (key === 'obsEnabled') void updateObs().catch(console.error);
+  if (key === 'mcpEnabled') void updateMcp().catch(console.error);
+  if (key === 'privacyPasswordGuard') syncPrivacy();
   if (key === 'paused' && previous.paused !== next.paused) {
     if (next.paused) stopInput(); else startHooks();
   }
@@ -189,7 +192,7 @@ function buildMenu(): Menu {
     { type: 'separator' },
     { label: '检查更新', click: () => { void checkUpdate(true); } },
     { label: '重置到右下角', click: () => { updateSettings({ x: null, y: null }); positionWindow(getSettings()); } },
-    { label: '退出', click: () => { quitting = true; app.quit(); } },
+    { label: '退出', click: () => app.quit() },
   ]);
 }
 function togglePanel(open = true): void {
@@ -218,10 +221,34 @@ function createTray(): void {
 }
 function refresh(): void {
   const settings = getSettings();
+  syncPrivacy();
   broadcast('settings', settings);
-  broadcast('cats-reload', getCats());
-  obsState();
+  if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send('cats-reload', getCats());
+  obs?.obsState();
   tray?.setContextMenu(buildMenu());
+}
+
+function syncPrivacy(): void {
+  if (!win) return;
+  if (getSettings().privacyPasswordGuard) startPrivacy(updatePrivacy);
+  else stopPrivacy();
+  updatePrivacy();
+}
+
+async function updateObs(): Promise<void> {
+  if (getSettings().obsEnabled) obs ??= await import('./obs.js');
+  if (!obs || quitting) return;
+  if (getSettings().obsEnabled) {
+    obs.obsPrivacy(privacyActive());
+    await obs.startObs();
+  } else await obs.stopObs();
+}
+
+async function updateMcp(): Promise<void> {
+  if (getSettings().mcpEnabled) mcp ??= await import('./mcp.js');
+  if (!mcp || quitting) return;
+  if (getSettings().mcpEnabled) await mcp.startMcpHttp();
+  else await mcp.stopMcpHttp();
 }
 
 async function checkUpdate(manual: boolean): Promise<void> {
@@ -230,19 +257,22 @@ async function checkUpdate(manual: boolean): Promise<void> {
     return;
   }
   if (!app.isPackaged) return;
-  autoUpdater.autoDownload = false;
-  try { await autoUpdater.checkForUpdates(); } catch { /* offline */ }
+  try {
+    const { autoUpdater } = (await import('electron-updater')).default;
+    autoUpdater.autoDownload = false;
+    await autoUpdater.checkForUpdates();
+  } catch { /* offline */ }
 }
 
 async function boot(): Promise<void> {
   await app.whenReady();
   initStore(refresh);
-  if (process.argv.includes('--mcp')) { await runMcpStdio(); return; }
+  if (process.argv.includes('--mcp')) { await (await import('./mcp.js')).runMcpStdio(); return; }
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   app.on('second-instance', () => win?.showInactive());
   app.dock?.setIcon(iconPath);
   createWindow(); createTray();
-  startPrivacy(updatePrivacy); updatePrivacy();
+  syncPrivacy();
   if (!getSettings().paused) startHooks();
   // OBS and MCP are intentionally hidden and disabled in this release.
   screen.on('display-removed', () => positionWindow(getSettings()));
@@ -251,7 +281,7 @@ async function boot(): Promise<void> {
   topGuard = setInterval(() => {
     if (win && getSettings().alwaysOnTop && !win.isAlwaysOnTop()) win.setAlwaysOnTop(true, 'screen-saver');
   }, 5000);
-  void checkUpdate(false);
+  setTimeout(() => { void checkUpdate(false); }, 30_000).unref();
   setInterval(() => { void checkUpdate(false); }, 6 * 60 * 60 * 1000).unref();
 }
 
@@ -284,6 +314,6 @@ app.on('before-quit', () => {
   if (topGuard) clearInterval(topGuard);
   if (gameTimer) clearInterval(gameTimer);
   stopInput(); stopPrivacy();
-  void stopObs(); void stopMcpHttp();
+  void obs?.stopObs(); void mcp?.stopMcpHttp();
 });
 void boot().catch(error => { console.error('TypingCat could not start:', error); app.quit(); });

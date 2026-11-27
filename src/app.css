@@ -1,6 +1,6 @@
 html, body { width: 100%; height: 100%; padding: 0; margin: 0; overflow: hidden; background: transparent !important; }
 canvas { display: block; width: 100%; height: 100%; background: transparent; }
-#pet-canvas, #pet-canvas-3d { filter: drop-shadow(0 2px 0 rgba(26,24,35,.26)) drop-shadow(0 0 7px rgba(255,255,255,.18)); }
+#pet-canvas, #pet-canvas-3d { filter: drop-shadow(0 2px 0 rgba(26,24,35,.26)); }
 canvas[hidden] { display: none; }
 #drag-handle { position: absolute; left: 37%; top: 14%; width: 26%; height: 24%; }
 body.pet-hover { cursor: grab; }

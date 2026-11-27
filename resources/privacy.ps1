@@ -34,5 +34,5 @@ while ($true) {
     if (-not $secure) { $secure = [KuroPassword]::LegacyPassword() }
     if ($secure) { [Console]::WriteLine('1') } else { [Console]::WriteLine('0') }
   } catch { [Console]::WriteLine('?') }
-  Start-Sleep -Milliseconds 250
+  Start-Sleep -Milliseconds 500
 }

@@ -176,10 +176,12 @@ const RAGDOLL_TAPS = ['y', 't', 'r', 'e', 'v'] as const;
 const FOCUS_MINUTES = 25;
 const HOLIDAY_COSTUMES = [null, 'santa', 'scarf', 'witch'] as const;
 
-const IDLE_RENDER_AFTER_MS = 3000;
+const IDLE_RENDER_AFTER_MS = 900;
+const ACTIVE_FRAME_MS = 1000 / 30;
+const IDLE_FRAME_MS = 100;
+const SLEEP_FRAME_MS = 200;
 const KEY_REPEAT_GRACE_MS = 1500;
 const MODIFIER_HOLD_LIMIT_MS = 2300;
-const IDLE_RENDER_PAUSE_MS = 40;
 const KEYBOARD_HIT_HALF_WIDTH_RATIO = 0.54;
 const KEYBOARD_HIT_HALF_HEIGHT_RATIO = 0.56;
 
@@ -189,9 +191,6 @@ export class DesktopPetsEngine {
   private rafId: number | null = null;
   private idleFrameTimer: number | null = null;
   private isIdlePacing = false;
-  private directRafPrevMs = 0;
-  private vsyncMs = 16.67;
-  private vsyncSamples = 0;
   private gameActive = false;
   private kbCacheCanvas: HTMLCanvasElement | null = null;
   private kbCacheKey = '';
@@ -826,18 +825,20 @@ export class DesktopPetsEngine {
   }
 
   public resize(): void {
-    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    const dpr = Math.min(1.5, Math.max(window.devicePixelRatio || 1, 1));
     const cssW = Math.max(1, this.embedded ? (this.canvas.clientWidth || 420) : window.innerWidth);
     const cssH = Math.max(1, this.embedded ? (this.canvas.clientHeight || 440) : window.innerHeight);
-    this.canvas.width = Math.round(cssW * dpr);
-    this.canvas.height = Math.round(cssH * dpr);
+    const width = Math.round(cssW * dpr);
+    const height = Math.round(cssH * dpr);
+    if (this.canvas.width === width && this.canvas.height === height) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
     this.wakeRendering();
   }
 
   public start(): void {
     if (this.rafId !== null || this.idleFrameTimer !== null) return;
     this.lastTime = this.lastActivityAt = performance.now();
-    this.directRafPrevMs = 0;
     this.isIdlePacing = false;
     this.rafId = requestAnimationFrame(this.renderFrame);
   }
@@ -860,15 +861,9 @@ export class DesktopPetsEngine {
     const frameId = this.rafId;
     const workStart = performance.now();
 
-    if (this.directRafPrevMs > 0 && this.vsyncSamples < 8) {
-      const gap = now - this.directRafPrevMs;
-      if (gap >= 3.2 && gap <= 25) {
-        this.vsyncMs = this.vsyncSamples === 0 ? gap : Math.min(this.vsyncMs, gap);
-        this.vsyncSamples += 1;
-      }
-    }
-
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    const elapsed = Math.max(0.001, (now - this.lastTime) / 1000);
+    const dt = Math.min(0.05, elapsed);
+    this.elapsed += Math.min(0.25, elapsed);
     this.lastTime = now;
     const coffee = this.getCoffeePose(now);
     this.update(dt, now, coffee);
@@ -878,30 +873,11 @@ export class DesktopPetsEngine {
     if (this.rafId !== frameId) return;
     const active = now - this.lastActivityAt < IDLE_RENDER_AFTER_MS;
 
-    // Smart adaptive frame pacing:
-    // - 60Hz normal mode: native direct rAF
-    // - 120-240Hz normal mode: 60 FPS cap
-    // - Game Eco Mode (foreground PC game detected): 30 FPS cap
-    // - Idle awake: ~18 FPS (55ms); Deep sleep: ~12 FPS (85ms)
-    if (active && (this.vsyncSamples < 8 || (!this.gameActive && this.vsyncMs >= 13.5))) {
-      this.isIdlePacing = false;
-      this.directRafPrevMs = now;
-      this.rafId = requestAnimationFrame(this.renderFrame);
-      return;
-    }
+    const targetMs = active ? (this.gameActive ? 50 : ACTIVE_FRAME_MS)
+      : this.sleepAmount > 0.95 ? SLEEP_FRAME_MS : IDLE_FRAME_MS;
+    const sleepMs = Math.max(1, targetMs - (performance.now() - workStart) - 8);
 
-    this.directRafPrevMs = 0;
-    const workMs = performance.now() - workStart;
-    const targetMs = active
-      ? this.gameActive
-        ? 33.33
-        : 16.67
-      : this.sleepAmount > 0.95
-        ? 85
-        : Math.max(IDLE_RENDER_PAUSE_MS, 55);
-    const sleepMs = Math.max(4, Math.round(targetMs - workMs - this.vsyncMs * 0.35));
-
-    // Pause after drawing so even a slow frame leaves CPU headroom on older hardware (Fixes #9).
+    // Sleep between frames instead of requesting rAF callbacks on every refresh.
     this.rafId = null;
     this.isIdlePacing = !active;
     this.idleFrameTimer = window.setTimeout(() => {
@@ -1804,7 +1780,6 @@ export class DesktopPetsEngine {
   // ---- Simulation update ----
 
   private update(dt: number, now: number, coffee: CoffeePose | null): void {
-    this.elapsed += dt;
     if (this.focusEndsAt !== null && now >= this.focusEndsAt) {
       this.focusEndsAt = null;
       this.focusComplete = true;
@@ -1862,7 +1837,7 @@ export class DesktopPetsEngine {
       this.mouseMiddlePress = Math.max(0, this.mouseMiddlePress - dt * 5.8);
     }
     this.mouseScrollFlash = Math.max(0, this.mouseScrollFlash - dt * 4.5);
-    this.mouseBadges = this.mouseBadges.filter((b) => now - b.createdAt < b.lifetime);
+    if (this.mouseBadges.length) this.mouseBadges = this.mouseBadges.filter((b) => now - b.createdAt < b.lifetime);
 
     while (this.recentKeyTimes.length > 0 && now - this.recentKeyTimes[0] > 950) {
       this.recentKeyTimes.shift();
@@ -3364,7 +3339,7 @@ export class DesktopPetsEngine {
       // Cache the entire static keyboard (chassis + Gaussian shadowBlur + all 65/108 unpressed keycaps & legends)
       // on an offscreen canvas so each active frame is just 1 drawImage() + 0-3 pressed keys!
       const { uniformScale } = this.getViewportTransform();
-      const cacheScale = Math.min(2.5, Math.max(1.5, Math.ceil(uniformScale * 2) / 2));
+      const cacheScale = Math.min(2.5, Math.max(0.5, Math.ceil(uniformScale * 2) / 2));
       const padMargin = 20;
       const cacheLogW = Math.ceil(botHalfW * 2 + padMargin * 2);
       const cacheLogH = Math.ceil(this.kbHeight + padMargin * 2);

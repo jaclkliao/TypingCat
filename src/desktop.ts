@@ -4,32 +4,76 @@ import { applyBrowserCursor, applyCursor, applyPrivacy, applySettings, canvas, h
 const api = window.kuro;
 if (!api) console.warn('[TypingCat] Electron preload bridge unavailable; running in browser fallback mode.');
 
-const hitCanvas = document.createElement('canvas');
-hitCanvas.width = 1;
-hitCanvas.height = 1;
-const hitCtx = hitCanvas.getContext('2d', { willReadFrequently: true });
+if (api) installHitTest(api);
 
-let lastOpaque = false;
-function hitTest(x: number, y: number): void {
-  const rect = canvas.getBoundingClientRect();
-  const px = Math.floor((x - rect.left) * canvas.width / rect.width);
-  const py = Math.floor((y - rect.top) * canvas.height / rect.height);
-  let opaque = false;
-  if (px >= 0 && py >= 0 && px < canvas.width && py < canvas.height && hitCtx) {
-    try {
-      hitCtx.clearRect(0, 0, 1, 1);
-      hitCtx.drawImage(canvas, px, py, 1, 1, 0, 0, 1, 1);
-      opaque = hitCtx.getImageData(0, 0, 1, 1).data[3] > 20;
-    } catch { opaque = false; }
-  }
-  if (canvas.hidden) opaque = x > innerWidth * .12 && x < innerWidth * .88 && y > innerHeight * .12 && y < innerHeight * .9;
-  if (opaque !== lastOpaque) {
+function installHitTest(bridge: NonNullable<typeof api>): void {
+  const hitCanvas = document.createElement('canvas');
+  hitCanvas.width = 1;
+  hitCanvas.height = 1;
+  const hitCtx = hitCanvas.getContext('2d', { willReadFrequently: true });
+  let lastOpaque = false;
+  let timer: number | undefined;
+  let pending = false;
+  let x = 0;
+  let y = 0;
+
+  function publish(opaque: boolean): void {
+    if (opaque === lastOpaque) return;
     lastOpaque = opaque;
-    api?.hitTest(opaque);
+    bridge.hitTest(opaque);
   }
+
+  function sample(): void {
+    if (document.hidden) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = Math.floor((x - rect.left) * canvas.width / rect.width);
+    const py = Math.floor((y - rect.top) * canvas.height / rect.height);
+    let opaque = false;
+    if (px >= 0 && py >= 0 && px < canvas.width && py < canvas.height && hitCtx) {
+      try {
+        hitCtx.clearRect(0, 0, 1, 1);
+        hitCtx.drawImage(canvas, px, py, 1, 1, 0, 0, 1, 1);
+        opaque = hitCtx.getImageData(0, 0, 1, 1).data[3] > 20;
+      } catch { opaque = false; }
+    }
+    if (canvas.hidden) opaque = x > innerWidth * .12 && x < innerWidth * .88 && y > innerHeight * .12 && y < innerHeight * .9;
+    publish(opaque);
+  }
+
+  function flush(): void {
+    if (!pending) {
+      timer = undefined;
+      return;
+    }
+    pending = false;
+    sample();
+    timer = window.setTimeout(flush, 32);
+  }
+
+  window.addEventListener('mousemove', event => {
+    x = event.clientX;
+    y = event.clientY;
+    if (timer === undefined) {
+      // Check the leading edge immediately, then coalesce high-rate pointer events.
+      sample();
+      timer = window.setTimeout(flush, 32);
+    } else pending = true;
+  });
+  // A click uses the current pixel even if pointer movements were coalesced.
+  window.addEventListener('pointerdown', event => {
+    x = event.clientX;
+    y = event.clientY;
+    sample();
+  }, { capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    window.clearTimeout(timer);
+    timer = undefined;
+    pending = false;
+    publish(false);
+  });
 }
 
-window.addEventListener('mousemove', e => hitTest(e.clientX, e.clientY));
 window.addEventListener('contextmenu', e => { e.preventDefault(); api?.contextMenu(); });
 window.addEventListener('pointerdown', event => {
   if (event.button === 0) interactWithScene(event.clientX, event.clientY);

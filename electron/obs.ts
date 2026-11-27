@@ -14,6 +14,7 @@ const contentTypes: Record<string, string> = {
 };
 
 function emit(type: string, data: unknown): void {
+  if (!clients.size) return;
   const payload = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const client of clients) client.write(payload);
 }

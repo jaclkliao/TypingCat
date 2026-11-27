@@ -5,6 +5,8 @@ class CatAudio {
   private keySoundEnabled = true;
   private graphReady = false;
   private masterGain: GainNode | null = null;
+  private purrSources: AudioScheduledSourceNode[] = [];
+  private purrStopTimer: number | null = null;
   private currentIntensity = 0;
   private clickNoise: AudioBuffer | null = null;
   private lastClickAt = -Infinity;
@@ -27,7 +29,10 @@ class CatAudio {
 
   public setPurrEnabled(enabled: boolean): void {
     this.purrEnabled = enabled;
-    if (!enabled) this.setPurrIntensity(0);
+    if (!enabled) {
+      this.setPurrIntensity(0);
+      this.stopPurrGraph();
+    }
   }
 
   public setMeowEnabled(enabled: boolean): void {
@@ -203,6 +208,10 @@ class CatAudio {
     if (this.graphReady) return true;
 
     const ctx = this.ctx;
+    if (this.purrStopTimer !== null) {
+      window.clearTimeout(this.purrStopTimer);
+      this.purrStopTimer = null;
+    }
     const sampleRate = ctx.sampleRate;
     const bufLen = Math.floor(sampleRate * 3.0);
     const noiseBuf = ctx.createBuffer(1, bufLen, sampleRate);
@@ -279,6 +288,7 @@ class CatAudio {
     noiseSrc.start();
     flutterLfo.start();
     breathLfo.start();
+    this.purrSources = [noiseSrc, flutterLfo, breathLfo];
 
     this.masterGain = master;
     this.graphReady = true;
@@ -294,6 +304,13 @@ class CatAudio {
     if (Math.abs(target - this.currentIntensity) < 0.005) return;
     this.currentIntensity = target;
 
+    if (target <= 0.01 && this.graphReady && this.purrStopTimer === null) {
+      this.purrStopTimer = window.setTimeout(() => {
+        this.purrStopTimer = null;
+        if (this.currentIntensity <= 0.01) this.stopPurrGraph();
+      }, 700);
+    }
+
     if (target > 0.01 && !this.ensurePurrGraph()) return;
     if (!this.ctx || !this.masterGain) return;
 
@@ -305,6 +322,20 @@ class CatAudio {
     const targetGain = target * 0.26;
     const timeConst = target > 0.01 ? 0.14 : 0.22;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
+  }
+
+  private stopPurrGraph(): void {
+    if (this.purrStopTimer !== null) {
+      window.clearTimeout(this.purrStopTimer);
+      this.purrStopTimer = null;
+    }
+    for (const source of this.purrSources) {
+      try { source.stop(); } catch { /* source already ended */ }
+    }
+    this.purrSources = [];
+    this.masterGain?.disconnect();
+    this.masterGain = null;
+    this.graphReady = false;
   }
 }
 

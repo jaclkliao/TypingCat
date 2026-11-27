@@ -29,6 +29,7 @@ export function applyPrivacy(active: boolean): void {
   if (settings) engine2d.showKeyBubbles = settings.showKeyBubbles && !active;
 }
 export function applyCursor(info: CursorInfo): void {
+  if (document.hidden) return;
   const canPet = info.insideWindow && !settings?.paused && (!settings?.clickThroughLocked || info.altOverride);
   const overCat = engine2d.onWindowCursor(info.relX, info.relY, canPet);
   document.body.classList.toggle('pet-hover', overCat);
@@ -47,6 +48,7 @@ export function releaseKeys(): void {
 }
 
 export function handleInput(event: InputEvent): void {
+  if (document.hidden) return;
   if (event.kind === 'keyDown' || event.kind === 'keyUp') {
     if (privateMode || settings?.paused) return;
     if (event.kind === 'keyDown') {
@@ -69,5 +71,16 @@ export function interactWithScene(clientX: number, clientY: number): boolean {
   return engine2d.onSceneClick(clientX, clientY);
 }
 
-engine2d.start();
+function updateVisibility(): void {
+  if (document.hidden) {
+    engine2d.stop();
+    catAudio.setPurrIntensity(0);
+    document.body.classList.remove('pet-hover');
+  } else {
+    engine2d.start();
+  }
+}
+
+document.addEventListener('visibilitychange', updateVisibility);
+updateVisibility();
 export { canvas };
