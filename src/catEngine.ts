@@ -1080,6 +1080,7 @@ export class DesktopPetsEngine {
       close: Math.max(autoBlink, this.styledBlink, this.privacyClose, this.sleepBlink,
         this.squintAmount * 0.96, this.styledLick * 0.86),
       curious: Math.min(1, this.curiousAmount),
+      pupilDilation: 0.5 * (1 - smoothstep(0.04, 0.45, this.typingEnergy)),
       happy: Math.max(this.squintAmount, this.styledLick * 0.6, this.calicoWink * 0.64,
         this.idleAct?.kind === 'selfType' ? this.styledBlink : 0),
       angry: this.crossAmount,

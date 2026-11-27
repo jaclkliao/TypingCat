@@ -17,6 +17,7 @@ export interface StyledCatPose {
   gazeY: number;
   close: number;
   curious: number;
+  pupilDilation?: number;
   happy: number;
   angry: number;
   yawn: number;
@@ -353,16 +354,15 @@ function drawEye(
   const close = Math.min(1, Math.max(pose.close, pose.yawn * 1.30, wink));
   const calico = skin.id === 'calico';
   const angry = Math.max(0, Math.min(1, pose.angry));
+  const flatLid = skin.id === 'black' ? angry : 0;
   const radius = size + pose.curious * 1.35;
   const rx = radius * (0.94 + 0.06 * pose.turn * pose.turn - 0.12 * foreshortening);
-  // In the GIF the angry eyes flatten into calm horizontal ovals. They keep
-  // the vertical pupils and almost no opposing roll, which avoids a dizzy or
-  // cross-eyed look while the head and ears still react to the key burst.
-  const ry = radius * aspect * (1 - 0.025 * foreshortening) * (1 - close) * (1 - angry * 0.50);
+  const openHeight = radius * aspect * (1 - 0.025 * foreshortening) * (1 - close);
+  const ry = openHeight * (1 - (angry - flatLid) * 0.50);
   ctx.save();
   ctx.translate(side * (spacing - foreshortening * 2.7), side * pose.turn * 0.75);
-  ctx.rotate(-side * angry * 0.055);
-  if (ry < 2.1) {
+  ctx.rotate(-side * (angry - flatLid) * 0.055);
+  if (openHeight * (1 - angry * 0.50) < 2.1) {
     ctx.strokeStyle = skin.id === 'siamese' && pose.happy > 0.18 ? skin.eyeColorBottom : skin.squintColor;
     ctx.lineWidth = 2 + pose.yawnPitch * 0.8;
     ctx.lineCap = 'round';
@@ -375,7 +375,14 @@ function drawEye(
     iris.addColorStop(0, skin.eyeColorTop);
     iris.addColorStop(1, skin.eyeColorBottom);
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    if (flatLid > 0) {
+      // Lower the lid across the upper iris while preserving the round lower edge.
+      const corner = (1 - flatLid) * Math.PI / 2;
+      ctx.ellipse(0, 0, rx, ry, 0, -corner, Math.PI + corner);
+      ctx.closePath();
+    } else {
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    }
     ctx.fillStyle = iris;
     ctx.fill();
     if (skin.eyeRimColor) {
@@ -385,13 +392,18 @@ function drawEye(
     }
     ctx.clip();
     const angryGaze = 1 - angry * 0.86;
-    const pupilX = rx * Math.min(.84, pupil[0] + pose.curious * (calico ? .13 : .10));
-    const pupilY = ry * Math.min(.89, pupil[1] + pose.curious * .05);
+    let pupilWidth = Math.min(.84, pupil[0] + pose.curious * (calico ? .13 : .10));
+    if (skin.id === 'black') {
+      const dilation = Math.max(pose.curious, pose.pupilDilation ?? 0) * (1 - angry);
+      pupilWidth += (.82 - pupilWidth) * dilation;
+    }
+    const pupilX = rx * pupilWidth;
+    const pupilY = ry * Math.min(.89, pupil[1] + pose.curious * .05) * (1 - flatLid * 0.32);
     const gazeX = pose.gazeX * angryGaze;
     const gazeY = pose.gazeY * angryGaze + angry * 0.08;
     const gazeLength = Math.max(1, Math.hypot(gazeX, gazeY));
     const px = (gazeX / gazeLength) * (rx - pupilX) * (angry ? 0.34 : 0.86);
-    const py = (gazeY / gazeLength) * (ry - pupilY) * (angry ? 0.42 : 0.9);
+    const py = (gazeY / gazeLength) * (ry - pupilY) * (angry ? 0.42 : 0.9) + ry * flatLid * 0.16;
     oval(ctx, skin.pupilColor, px, py, pupilX, pupilY);
     if (skin.eyeCatchlight) {
       oval(ctx, '#fffdf3', px - pupilX * .33, py - pupilY * .47, calico ? 2.6 : 1.65, calico ? 2.7 : 2.05);
