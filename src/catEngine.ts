@@ -11,7 +11,7 @@ import { catAudio } from './audio';
 import { resolveCustomSkin, type ResolvedSkin } from './catSkins';
 import { drawCoffeeMug, isCoffeeMugHit, sampleCoffeePush, type CoffeePose } from './coffeeMug';
 import { bodyMatrix, drawStyledCat, headMatrix, projectPoint, type CatArm, type CatTailCurve, type StyledCatPose } from './styledCat';
-import { gifCat, type GifCatId } from '../electron/gifCats';
+import { gifCat, type GifCatId } from './shared/gifCats';
 import { getCatProfile } from './catProfiles';
 
 export const LOGICAL_W = 420;
@@ -774,7 +774,7 @@ export class DesktopPetsEngine {
   constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean }) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
     if (!ctx) throw new Error('Could not initialize 2D canvas context');
     this.ctx = ctx;
     this.syncLayoutPositions();

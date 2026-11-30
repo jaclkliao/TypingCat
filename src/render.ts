@@ -1,8 +1,8 @@
 import './app.css';
 import { DesktopPetsEngine } from './catEngine';
 import { catAudio } from './audio';
-import type { InputEvent, Settings } from '../electron/types';
-import type { CursorInfo } from '../electron/cursor';
+import type { InputEvent, Settings } from './shared/types';
+import type { CursorInfo } from './shared/cursor';
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 const engine2d = new DesktopPetsEngine(canvas);

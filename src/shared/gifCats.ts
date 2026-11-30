@@ -1,4 +1,4 @@
-import type { Cat } from './types.js';
+import type { Cat } from './types';
 
 export const GIF_CATS = [
   {

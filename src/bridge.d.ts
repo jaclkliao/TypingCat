@@ -1,5 +1,5 @@
-import type { Cat, InputEvent, Settings } from '../electron/types';
-import type { CursorInfo } from '../electron/cursor';
+import type { Cat, InputEvent, Settings } from './shared/types';
+import type { CursorInfo } from './shared/cursor';
 
 interface KuroBridge {
   initial(): Promise<{ settings: Settings; cats: Cat[]; privacy: boolean; autostartSupported: boolean }>;
@@ -15,6 +15,7 @@ interface KuroBridge {
   unlockAudio(): Promise<boolean>;
   togglePanel(): void;
   onPanel(callback: (open: boolean) => void): void;
+  petReady?(): void;
 }
 
 declare global {

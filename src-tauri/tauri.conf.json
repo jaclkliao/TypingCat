@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.dev/config/2",
+  "productName": "TypingCat",
+  "version": "0.1.0",
+  "identifier": "dev.TypingCat",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/typingcat.ico",
+      "icons/typingcat.png"
+    ]
+  }
+}

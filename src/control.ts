@@ -1,5 +1,6 @@
+import './tauriBridge';
 import './control.css';
-import type { Cat, Settings } from '../electron/types';
+import type { Cat, Settings } from './shared/types';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fields = byId<HTMLFieldSetElement>('panel-settings');

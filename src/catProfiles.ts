@@ -1,4 +1,4 @@
-import type { GifCatId } from '../electron/gifCats';
+import type { GifCatId } from './shared/gifCats';
 
 interface FaceProfile {
   // Horizontal landmarks and the lower contour in head coordinates.

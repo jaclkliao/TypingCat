@@ -1,8 +1,12 @@
-import { defaults, type Settings } from '../electron/types';
+import './tauriBridge';
+import { defaults } from './shared/types';
 import { applyBrowserCursor, applyCursor, applyPrivacy, applySettings, canvas, handleInput, interactWithScene, releaseKeys, triggerSlowBlink, unlockAudio } from './render';
 
 const api = window.kuro;
-if (!api) console.warn('[TypingCat] Electron preload bridge unavailable; running in browser fallback mode.');
+if (!api) console.warn('[TypingCat] Native bridge unavailable; running in browser fallback mode.');
+
+let sampleHitAt: ((clientX: number, clientY: number) => void) | null = null;
+let publishOpaque: ((opaque: boolean) => void) | null = null;
 
 if (api) installHitTest(api);
 
@@ -22,10 +26,15 @@ function installHitTest(bridge: NonNullable<typeof api>): void {
     lastOpaque = opaque;
     bridge.hitTest(opaque);
   }
+  publishOpaque = publish;
 
   function sample(): void {
     if (document.hidden) return;
     const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      publish(false);
+      return;
+    }
     const px = Math.floor((x - rect.left) * canvas.width / rect.width);
     const py = Math.floor((y - rect.top) * canvas.height / rect.height);
     let opaque = false;
@@ -39,6 +48,12 @@ function installHitTest(bridge: NonNullable<typeof api>): void {
     if (canvas.hidden) opaque = x > innerWidth * .12 && x < innerWidth * .88 && y > innerHeight * .12 && y < innerHeight * .9;
     publish(opaque);
   }
+
+  sampleHitAt = (clientX: number, clientY: number): void => {
+    x = clientX;
+    y = clientY;
+    sample();
+  };
 
   function flush(): void {
     if (!pending) {
@@ -91,7 +106,14 @@ if (api) {
     receivedSettings = true;
     void applySettings(value);
   });
-  api.onCursor(applyCursor);
+  api.onCursor(info => {
+    applyCursor(info);
+    if (info.insideWindow) {
+      sampleHitAt?.(info.relX * window.innerWidth, info.relY * window.innerHeight);
+    } else {
+      publishOpaque?.(false);
+    }
+  });
   void api.cursorState().then(info => { if (info) applyCursor(info); });
   window.addEventListener('pointerdown', () => { unlockAudio(); void api?.unlockAudio(); }, { capture: true });
   window.addEventListener('dblclick', () => triggerSlowBlink(), { capture: true });
@@ -100,6 +122,7 @@ if (api) {
     if (!receivedSettings) {
       void applySettings(initial.settings);
     }
+    api.petReady?.();
   }).catch(error => {
     console.error('[TypingCat] Could not read desktop settings:', error);
   });

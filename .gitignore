@@ -6,3 +6,5 @@ release/
 .upstream/
 *.log
 documents/
+src-tauri/target/
+src-tauri/gen/
