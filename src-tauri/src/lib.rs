@@ -525,7 +525,8 @@ fn create_pet_window(app: &AppHandle, settings: &Settings) -> tauri::Result<Webv
         .focusable(false)
         .always_on_top(settings.always_on_top)
         .visible(false)
-        .additional_browser_args("--autoplay-policy=no-user-gesture-required")
+        // wry already enables autoplay by default. Keeping the default browser
+        // args lets both windows share one WebView2 environment on Windows.
         .build()?;
 
     win_ops::setup_pet_styles(&win);
