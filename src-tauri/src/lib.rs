@@ -443,6 +443,26 @@ fn toggle_pet_visibility(app: &AppHandle) {
     }
 }
 
+fn create_control_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let ctrl = WebviewWindowBuilder::new(app, "control", WebviewUrl::App("control.html".into()))
+        .title("TypingCat 控制面板")
+        .inner_size(700.0, 380.0)
+        .min_inner_size(540.0, 390.0)
+        .resizable(true)
+        .background_color(tauri::window::Color(0x19, 0x16, 0x1e, 0xff))
+        .visible(false)
+        .build()?;
+
+    let ctrl_for_close = ctrl.clone();
+    ctrl.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = ctrl_for_close.hide();
+        }
+    });
+    Ok(ctrl)
+}
+
 fn open_control_panel(app: &AppHandle, open: bool) {
     if !open {
         if let Some(ctrl) = app.get_webview_window("control") {
@@ -462,23 +482,7 @@ fn open_control_panel(app: &AppHandle, open: bool) {
         return;
     }
 
-    match WebviewWindowBuilder::new(app, "control", WebviewUrl::App("control.html".into()))
-        .title("TypingCat 控制面板")
-        .inner_size(700.0, 380.0)
-        .min_inner_size(540.0, 390.0)
-        .resizable(true)
-        .background_color(tauri::window::Color(0x19, 0x16, 0x1e, 0xff))
-        .visible(false)
-        .build()
-    {
-        Ok(ctrl) => {
-            let _ = ctrl.show();
-            let _ = ctrl.set_focus();
-        }
-        Err(error) => {
-            eprintln!("[TypingCat] failed to open control panel: {error}");
-        }
-    }
+    eprintln!("[TypingCat] control panel window is unavailable");
 }
 
 fn handle_menu_action(app: &AppHandle, id: &str) {
@@ -666,6 +670,10 @@ pub fn run() {
             }
 
             let _win = create_pet_window(&handle, &settings)?;
+
+            if let Err(error) = create_control_window(&handle) {
+                eprintln!("[TypingCat] failed to create control panel: {error}");
+            }
 
             tray::create_tray(
                 &handle,
