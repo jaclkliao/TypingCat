@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { Cat, InputEvent, Settings } from './shared/types';
+import type { Cat, CleanupReport, InputEvent, MemoryInfo, MemoryProcess, Settings } from './shared/types';
 import type { CursorInfo } from './shared/cursor';
 
 if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !window.kuro) {
@@ -32,6 +32,15 @@ if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && !window.
     },
     cursorState: () => invoke<CursorInfo | null>('cursor_state'),
     unlockAudio: () => invoke<boolean>('unlock_audio'),
+    memoryInfo: () => invoke<MemoryInfo>('memory_info'),
+    memoryProcesses: () => invoke<MemoryProcess[]>('memory_processes'),
+    cleanMemory: () => invoke<void>('clean_memory'),
+    onMemoryCleaning: (callback: () => void) => {
+      void listen('memory-cleaning', () => callback());
+    },
+    onMemoryCleaned: (callback: (report: CleanupReport | null) => void) => {
+      void listen<CleanupReport | null>('memory-cleaned', event => callback(event.payload));
+    },
     togglePanel: () => {
       void invoke('toggle_panel');
     },

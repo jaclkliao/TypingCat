@@ -18,6 +18,45 @@
     </header>
 
     <fieldset id="panel-settings" class="settings" aria-label="桌宠设置" disabled>
+      <section class="memory-panel" aria-labelledby="memory-title">
+        <header class="memory-header">
+          <h2 id="memory-title">内存管理</h2>
+          <div class="memory-actions">
+            <button id="memory-refresh" type="button">刷新</button>
+            <button id="memory-clean" class="memory-primary" type="button">清理内存</button>
+          </div>
+        </header>
+        <div class="memory-overview">
+          <div class="memory-usage">
+            <label for="memory-usage">系统内存占用</label>
+            <strong id="memory-current">—</strong>
+            <meter id="memory-usage" min="0" max="100" value="0" hidden></meter>
+            <p id="memory-capacity">正在读取内存用量…</p>
+          </div>
+          <div class="memory-settings">
+            <label class="switch-row"><span>内存条开启</span><input id="memory-meter-toggle" type="checkbox" role="switch"></label>
+            <div class="field">
+              <div class="field-label">
+                <label for="memory-threshold">自动清理阈值</label>
+                <output id="memory-threshold-output" for="memory-threshold">80%</output>
+              </div>
+              <input id="memory-threshold" type="range" min="1" max="100" value="80" aria-describedby="memory-threshold-note">
+              <small id="memory-threshold-note">达到阈值时自动清理，占用回落后可再次触发。</small>
+            </div>
+          </div>
+        </div>
+        <p id="memory-status" class="memory-status" role="status" hidden></p>
+        <div class="memory-processes">
+          <h3 id="memory-process-title">内存进程</h3>
+          <div id="memory-process-scroll" class="memory-table-scroll" tabindex="0" role="region" aria-labelledby="memory-process-title">
+            <table>
+              <thead><tr><th scope="col">进程</th><th scope="col">PID</th><th scope="col" aria-sort="descending">工作集</th></tr></thead>
+              <tbody id="memory-process-list"><tr><td colspan="3">正在读取…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section class="settings-group" aria-labelledby="appearance-title">
         <h2 id="appearance-title">外观与键盘</h2>
         <div class="field">

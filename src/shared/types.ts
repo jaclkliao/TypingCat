@@ -12,6 +12,8 @@ export interface Settings {
   soundEnabled: boolean;
   meowEnabled: boolean;
   keySoundEnabled: boolean;
+  memoryMeterEnabled: boolean;
+  memoryThreshold: number;
   alwaysOnTop: boolean;
   clickThroughLocked: boolean;
   privacyPasswordGuard: boolean;
@@ -25,9 +27,29 @@ export interface Settings {
   y: number | null;
 }
 
+export interface MemoryInfo {
+  totalBytes: number;
+  availableBytes: number;
+  usedBytes: number;
+  usedPercent: number;
+}
+
+export interface CleanupReport {
+  before: MemoryInfo;
+  after: MemoryInfo;
+  processesTrimmed: number;
+  workingSetReducedBytes: number;
+}
+
+export interface MemoryProcess {
+  pid: number;
+  name: string;
+  workingSetBytes: number;
+}
+
 export const defaults: Settings = {
   catBreed: 'black', scale: 1, keyboardLayout: '65', keyboardOrientation: 'cat',
-  renderMode: '2d', showKeyBubbles: true, soundEnabled: true, meowEnabled: true, keySoundEnabled: true, alwaysOnTop: true,
+  renderMode: '2d', showKeyBubbles: true, soundEnabled: true, meowEnabled: true, keySoundEnabled: true, memoryMeterEnabled: true, memoryThreshold: 80, alwaysOnTop: true,
   clickThroughLocked: false, privacyPasswordGuard: true, autostart: false,
   paused: false, obsEnabled: false, obsHidePet: false, mcpEnabled: false,
   displayId: null, x: null, y: null,

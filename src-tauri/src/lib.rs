@@ -3,6 +3,7 @@ mod cursor;
 mod gif_cats;
 mod input;
 mod mcp;
+mod memory;
 mod obs;
 mod privacy;
 mod store;
@@ -30,6 +31,7 @@ static CURSOR_EVENTS_IGNORED: AtomicBool = AtomicBool::new(true);
 static PRIVATE_LAST: AtomicBool = AtomicBool::new(true);
 static QUITTING: AtomicBool = AtomicBool::new(false);
 static POSITIONING: AtomicBool = AtomicBool::new(false);
+static MEMORY_CLEANING: Mutex<()> = Mutex::new(());
 
 #[derive(Default)]
 struct DragState {
@@ -318,6 +320,7 @@ fn start_hooks(app: &AppHandle) {
     let app_send = app.clone();
     let app_priv = app.clone();
     let app_alt = app.clone();
+    let app_memory = app.clone();
 
     input::start_input(
         Arc::new(move |event| {
@@ -350,6 +353,14 @@ fn start_hooks(app: &AppHandle) {
         }),
         Arc::new(move || {
             update_hit_test(&app_alt);
+        }),
+        Arc::new(move || {
+            let app = app_memory.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Some(Err(error)) = run_memory_cleanup(&app) {
+                    eprintln!("[TypingCat] memory cleanup failed: {error}");
+                }
+            });
         }),
     );
 }
@@ -446,7 +457,7 @@ fn toggle_pet_visibility(app: &AppHandle) {
 fn create_control_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let ctrl = WebviewWindowBuilder::new(app, "control", WebviewUrl::App("control.html".into()))
         .title("TypingCat 控制面板")
-        .inner_size(700.0, 380.0)
+        .inner_size(700.0, 600.0)
         .min_inner_size(540.0, 390.0)
         .resizable(true)
         .background_color(tauri::window::Color(0x19, 0x16, 0x1e, 0xff))
@@ -624,6 +635,61 @@ fn unlock_audio() -> bool {
 }
 
 #[tauri::command]
+fn memory_info() -> memory::MemoryInfo {
+    memory::info()
+}
+
+#[tauri::command]
+async fn memory_processes() -> Result<Vec<memory::MemoryProcess>, String> {
+    tauri::async_runtime::spawn_blocking(memory::processes)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn run_memory_cleanup(app: &AppHandle) -> Option<Result<(), String>> {
+    let _guard = MEMORY_CLEANING.try_lock().ok()?;
+    let _ = app.emit("memory-cleaning", ());
+    let result = memory::clean();
+    let _ = app.emit("memory-cleaned", result.as_ref().ok());
+    Some(result.map(|_| ()))
+}
+
+#[tauri::command]
+async fn clean_memory(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_memory_cleanup(&app).unwrap_or_else(|| Err("正在清理内存".into()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "windows")]
+fn start_memory_monitor(app: AppHandle) {
+    use std::time::{Duration, Instant};
+
+    std::thread::spawn(move || {
+        let mut pressure = memory::AutoCleanup::default();
+        while !QUITTING.load(Ordering::Acquire) {
+            let settings = get_settings();
+            let usage = settings.memory_meter_enabled.then(memory::info);
+            let percent = usage
+                .filter(|sample| sample.total_bytes > 0)
+                .map(|sample| sample.used_percent);
+            let threshold = settings.memory_threshold;
+            if pressure.ready(percent, threshold, Instant::now()) {
+                if let Some(result) = run_memory_cleanup(&app) {
+                    pressure.record(threshold, Instant::now());
+                    if let Err(error) = result {
+                        eprintln!("[TypingCat] automatic memory cleanup failed: {error}");
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
+}
+
+#[tauri::command]
 fn toggle_panel(app: AppHandle, open: Option<bool>) {
     let should_open = match open {
         Some(value) => value,
@@ -659,6 +725,9 @@ pub fn run() {
             context_menu,
             cursor_state,
             unlock_audio,
+            memory_info,
+            memory_processes,
+            clean_memory,
             toggle_panel,
             pet_ready,
         ])
@@ -694,6 +763,8 @@ pub fn run() {
             if !settings.paused {
                 start_hooks(&handle);
             }
+            #[cfg(target_os = "windows")]
+            start_memory_monitor(handle.clone());
 
             // Fallback show in case frontend pet_ready arrives slightly later.
             show_pet_window(&handle);

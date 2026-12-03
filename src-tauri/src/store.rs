@@ -61,6 +61,12 @@ fn sanitize_settings(candidate: &Map<String, Value>) -> Settings {
     if let Some(v) = candidate.get("keySoundEnabled").and_then(Value::as_bool) {
         s.key_sound_enabled = v;
     }
+    if let Some(v) = candidate.get("memoryMeterEnabled").and_then(Value::as_bool) {
+        s.memory_meter_enabled = v;
+    }
+    if let Some(v) = candidate.get("memoryThreshold").and_then(Value::as_u64) {
+        s.memory_threshold = v.clamp(1, 100) as u8;
+    }
     if let Some(v) = candidate.get("alwaysOnTop").and_then(Value::as_bool) {
         s.always_on_top = v;
     }
@@ -177,11 +183,17 @@ mod store_tests {
         assert_eq!(s.render_mode, RenderMode::Mode2d);
         assert_eq!(s.keyboard_layout, Layout::Compact65);
         assert_eq!(s.keyboard_orientation, Orientation::Viewer);
+        assert!(s.memory_meter_enabled);
+        assert_eq!(s.memory_threshold, 80);
 
         raw.insert("scale".into(), Value::from(0.05));
         raw.insert("meowEnabled".into(), Value::Bool(true));
+        raw.insert("memoryMeterEnabled".into(), Value::Bool(false));
+        raw.insert("memoryThreshold".into(), Value::from(125));
         let s2 = sanitize_settings(&raw);
         assert_eq!(s2.scale, 0.2);
         assert!(s2.meow_enabled);
+        assert!(!s2.memory_meter_enabled);
+        assert_eq!(s2.memory_threshold, 100);
     }
 }

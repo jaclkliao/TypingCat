@@ -255,6 +255,7 @@ pub fn start_input(
     can_send_key: Arc<dyn Fn() -> bool + Send + Sync>,
     privacy_typing: Arc<dyn Fn() + Send + Sync>,
     on_alt: Arc<dyn Fn() + Send + Sync>,
+    on_double_alt: Arc<dyn Fn() + Send + Sync>,
 ) {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
@@ -265,6 +266,7 @@ pub fn start_input(
     thread::spawn(move || {
         let mut held: HashSet<u32> = HashSet::new();
         let mut last_move = Instant::now() - Duration::from_millis(64);
+        let mut last_alt_tap = Instant::now() - Duration::from_millis(1000);
 
         while let Ok(raw) = rx.recv() {
             if !STARTED.load(Ordering::Acquire) {
@@ -282,6 +284,15 @@ pub fn start_input(
                         let changed = ALT_DOWN.swap(down, Ordering::AcqRel) != down;
                         if changed {
                             on_alt();
+                            if down {
+                                let now = Instant::now();
+                                if now.duration_since(last_alt_tap) <= Duration::from_millis(450) {
+                                    on_double_alt();
+                                    last_alt_tap = now - Duration::from_millis(1000);
+                                } else {
+                                    last_alt_tap = now;
+                                }
+                            }
                         }
                     }
 

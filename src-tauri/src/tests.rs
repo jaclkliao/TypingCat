@@ -106,6 +106,9 @@ fn tray_menu_ids_map_to_expected_patches() {
 
     let p6 = tray::patch_for_menu_id("toggle:paused", &current).unwrap();
     assert_eq!(p6["paused"], true);
+
+    let memory_toggle = tray::patch_for_menu_id("toggle:memoryMeterEnabled", &current).unwrap();
+    assert_eq!(memory_toggle["memoryMeterEnabled"], false);
 }
 
 #[test]

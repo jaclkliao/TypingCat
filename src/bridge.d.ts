@@ -1,4 +1,4 @@
-import type { Cat, InputEvent, Settings } from './shared/types';
+import type { Cat, CleanupReport, InputEvent, MemoryInfo, MemoryProcess, Settings } from './shared/types';
 import type { CursorInfo } from './shared/cursor';
 
 interface KuroBridge {
@@ -13,6 +13,11 @@ interface KuroBridge {
   onCursor(callback: (info: CursorInfo) => void): void;
   cursorState(): Promise<CursorInfo | null>;
   unlockAudio(): Promise<boolean>;
+  memoryInfo(): Promise<MemoryInfo>;
+  memoryProcesses(): Promise<MemoryProcess[]>;
+  cleanMemory(): Promise<void>;
+  onMemoryCleaning(callback: () => void): void;
+  onMemoryCleaned(callback: (report: CleanupReport | null) => void): void;
   togglePanel(): void;
   onPanel(callback: (open: boolean) => void): void;
   petReady?(): void;

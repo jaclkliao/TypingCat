@@ -175,6 +175,14 @@ pub fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         settings.key_sound_enabled,
         None::<&str>,
     )?;
+    let t_memory_meter = CheckMenuItem::with_id(
+        app,
+        "toggle:memoryMeterEnabled",
+        "内存条开启",
+        true,
+        settings.memory_meter_enabled,
+        None::<&str>,
+    )?;
     let t_top = CheckMenuItem::with_id(
         app,
         "toggle:alwaysOnTop",
@@ -235,6 +243,7 @@ pub fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &t_purr,
             &t_bubbles,
             &t_keysound,
+            &t_memory_meter,
             &t_top,
             &t_click,
             &t_privacy,
@@ -332,6 +341,7 @@ pub fn patch_for_menu_id(id: &str, current: &Settings) -> Option<Map<String, Val
             "soundEnabled" => !current.sound_enabled,
             "showKeyBubbles" => !current.show_key_bubbles,
             "keySoundEnabled" => !current.key_sound_enabled,
+            "memoryMeterEnabled" => !current.memory_meter_enabled,
             "alwaysOnTop" => !current.always_on_top,
             "clickThroughLocked" => !current.click_through_locked,
             "privacyPasswordGuard" => !current.privacy_password_guard,

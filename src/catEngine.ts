@@ -261,6 +261,21 @@ export class DesktopPetsEngine {
     return { w: this.logicalW, h: this.logicalH };
   }
 
+  /** Client-space anchor for the compact meter beside the cat's face. */
+  public getMemoryMeterAnchor(): { left: number; top: number; height: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
+    const scaleX = rect.width / Math.max(1, this.canvas.width);
+    const scaleY = rect.height / Math.max(1, this.canvas.height);
+    const logicalX = this.catCenterX + 118;
+    const logicalY = this.catTopY + 28;
+    return {
+      left: rect.left + (offsetX + logicalX * uniformScale) * scaleX,
+      top: rect.top + (offsetY + logicalY * uniformScale) * scaleY,
+      height: this.catHeight * 0.38 * uniformScale * scaleY,
+    };
+  }
+
   public setTailKeyConfig(mode: TailKeyMode, keyIds: readonly string[]): void {
     const valid: TailKeyMode =
       mode === 'custom' || mode === 'edge' || mode === 'off' ? mode : 'smart';

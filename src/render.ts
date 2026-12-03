@@ -3,9 +3,12 @@ import { DesktopPetsEngine } from './catEngine';
 import { catAudio } from './audio';
 import type { InputEvent, Settings } from './shared/types';
 import type { CursorInfo } from './shared/cursor';
+import { MemoryMeter } from './memoryMeter';
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 const engine2d = new DesktopPetsEngine(canvas);
+const memoryMeter = new MemoryMeter(engine2d);
+memoryMeter.start();
 let settings: Settings | null = null;
 let privateMode = true;
 
@@ -17,6 +20,7 @@ export async function applySettings(next: Settings): Promise<void> {
   engine2d.setKeyboardConfig(next.keyboardLayout, next.keyboardOrientation);
   engine2d.setRenderScale(next.scale);
   engine2d.setPrivacyMode(privateMode);
+  memoryMeter.setOptions(next.memoryMeterEnabled, next.memoryThreshold);
   catAudio.setPurrEnabled(next.soundEnabled);
   catAudio.setMeowEnabled(next.meowEnabled);
   catAudio.setKeySoundEnabled(next.keySoundEnabled);
@@ -33,6 +37,10 @@ export function applyCursor(info: CursorInfo): void {
   const canPet = info.insideWindow && !settings?.paused && (!settings?.clickThroughLocked || info.altOverride);
   const overCat = engine2d.onWindowCursor(info.relX, info.relY, canPet);
   document.body.classList.toggle('pet-hover', overCat);
+}
+
+export function isMemoryMeterPoint(clientX: number, clientY: number): boolean {
+  return memoryMeter.containsClientPoint(clientX, clientY);
 }
 
 export function applyBrowserCursor(clientX: number, clientY: number): void {

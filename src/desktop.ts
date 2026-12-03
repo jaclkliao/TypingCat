@@ -1,6 +1,6 @@
 import './tauriBridge';
 import { defaults } from './shared/types';
-import { applyBrowserCursor, applyCursor, applyPrivacy, applySettings, canvas, handleInput, interactWithScene, releaseKeys, triggerSlowBlink, unlockAudio } from './render';
+import { applyBrowserCursor, applyCursor, applyPrivacy, applySettings, canvas, handleInput, interactWithScene, isMemoryMeterPoint, releaseKeys, triggerSlowBlink, unlockAudio } from './render';
 
 const api = window.kuro;
 if (!api) console.warn('[TypingCat] Native bridge unavailable; running in browser fallback mode.');
@@ -37,15 +37,18 @@ function installHitTest(bridge: NonNullable<typeof api>): void {
     }
     const px = Math.floor((x - rect.left) * canvas.width / rect.width);
     const py = Math.floor((y - rect.top) * canvas.height / rect.height);
-    let opaque = false;
+    let opaque = isMemoryMeterPoint(x, y);
     if (px >= 0 && py >= 0 && px < canvas.width && py < canvas.height && hitCtx) {
       try {
         hitCtx.clearRect(0, 0, 1, 1);
         hitCtx.drawImage(canvas, px, py, 1, 1, 0, 0, 1, 1);
-        opaque = hitCtx.getImageData(0, 0, 1, 1).data[3] > 20;
-      } catch { opaque = false; }
+        opaque = opaque || hitCtx.getImageData(0, 0, 1, 1).data[3] > 20;
+      } catch { /* Keep the meter hit result when canvas sampling fails. */ }
     }
-    if (canvas.hidden) opaque = x > innerWidth * .12 && x < innerWidth * .88 && y > innerHeight * .12 && y < innerHeight * .9;
+    if (canvas.hidden) {
+      opaque = opaque || (x > innerWidth * .12 && x < innerWidth * .88
+        && y > innerHeight * .12 && y < innerHeight * .9);
+    }
     publish(opaque);
   }
 
@@ -148,11 +151,21 @@ function installBrowserInput(): void {
   let startY = 0;
   let baseX = 0;
   let baseY = 0;
+  let lastAltTapAt = -Infinity;
   const applyOffset = (): void => {
     for (const element of targets) element.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
   };
 
   window.addEventListener('keydown', event => {
+    if ((event.code === 'AltLeft' || event.code === 'AltRight') && !event.repeat) {
+      const now = performance.now();
+      if (now - lastAltTapAt <= 450) {
+        void window.kuro?.cleanMemory();
+        lastAltTapAt = -Infinity;
+      } else {
+        lastAltTapAt = now;
+      }
+    }
     const vk = vkFromKeyboardEvent(event);
     handleInput({ kind: 'keyDown', vk, scan: vk, repeat: event.repeat });
   });
